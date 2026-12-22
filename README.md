@@ -8,7 +8,7 @@
 
 - `eet_tool.py` - инструмент на стандартной библиотеке Python.
 - `SKILL.md` - правила перевода, проверки тегов и порядок работы агента.
-- `data/BDD_SkyrimSE_EN-RU.xml.gz` - база перевода Skyrim SE: 83 261 запись, 7,2 МБ.
+- `data/BDD_SkyrimSE_EN-RU.xml.gz` - база перевода Skyrim SE: 83 261 запись, 7,5 МБ.
 
 `data/bdd.sqlite` (около 66 МБ) и `data/tm.sqlite` не коммитятся: они собираются локально.
 
