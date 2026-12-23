@@ -90,6 +90,26 @@ INTERNAL_EMPTY_DIALS = {
 }
 TAG_PAT = re.compile(r'<[^>]+>')
 TAG_TOKEN = re.compile(r'<[^<>]+>|(?i:\[pagebreak\])|%[A-Za-z0-9_.]+%|(?<!\d)%[0-9.]*[a-zA-Z]')
+_DROPCAP_IMG_PAT = re.compile(r"(?i:<img\s+src=['\"](?:img://Textures/Interface/Books/Illuminated_Letters/|Book/fancy_font/)[^'\"]+['\"][^>]*>)([А-ЯЁ])")
+_ANY_DROPCAP_PAT = re.compile(r"<img\s+src=['\"](?:img://Textures/Interface/Books/Illuminated_Letters/|Book(?:_rus)?/fancy_font/)[^'\"]+['\"][^>]*>", re.I)
+_SKYRIM_DROPCAPS = {
+    'А': 'a_letter.png', 'В': 'b_letter.png', 'С': 'c_letter.png', 'Д': 'd_letter.png',
+    'Е': 'e_letter.png', 'Ё': 'e_letter.png', 'Н': 'h_letter.png', 'К': 'k_letter.png',
+    'М': 'm_letter.png', 'О': 'o_letter.png', 'Р': 'p_letter.png', 'Я': 'r_letter.png',
+    'Т': 't_letter.png', 'И': 'u_letter.png', 'Ш': 'w_letter.png', 'Х': 'x_letter.png',
+    'У': 'y_letter.png',
+}
+
+
+def _localize_book_dropcaps(text: str) -> str:
+    """Replace Skyrim Illuminated_Letters + uppercase Russian letter with matching Russian letter PNG."""
+    def _sub(m):
+        ch = m.group(1)
+        fn = _SKYRIM_DROPCAPS.get(ch)
+        if fn:
+            return f"<img src='img://Textures/Interface/Books/Illuminated_Letters/{fn}'>"
+        return ch
+    return _DROPCAP_IMG_PAT.sub(_sub, text)
 _XML_BAD = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')
 _EET_MAGIC = b'EET_'
 
@@ -1035,7 +1055,7 @@ _TAG_QUOTES = str.maketrans('“”‘’', '""\'\'')
 
 
 def _tag_tokens(text: str) -> Counter:
-    return Counter(tok.translate(_TAG_QUOTES) for tok in TAG_TOKEN.findall(text or ''))
+    return Counter('<DROPCAP>' if _ANY_DROPCAP_PAT.fullmatch(tok) else tok.translate(_TAG_QUOTES) for tok in TAG_TOKEN.findall(text or ''))
 
 
 def run_audit(work_dir: Path):
@@ -1165,7 +1185,10 @@ def cmd_apply(args):
         out_parts.append(raw[last_pos:m.start()])
         block = m.group(0)
         if idx in merged:
-            txt = merged[idx].replace('\r\n', '\n').replace('\n', '\r\n')
+            txt = merged[idx]
+            if esps[idx].findtext('GRUP') == 'BOOK' and esps[idx].findtext('CHAMP') == 'DESC':
+                txt = _localize_book_dropcaps(txt)
+            txt = txt.replace('\r\n', '\n').replace('\n', '\r\n')
             esc = escape(txt)
             nb, nt = trad_pat.subn(lambda _: f'<TRADUIT>{esc}</TRADUIT>', block, count=1)
             assert nt == 1
