@@ -1,16 +1,16 @@
 # Skyrim Mod Translator
 
-Скрипт `eet_tool.py` и скилл `SKILL.md`, чтобы переводить моды на TES V: Skyrim (LE / SE / AE) на русский по канону официальной локализации. Работает с XML из ESP-ESM Translator (EET4). Нужен только Python 3.10+.
+Скрипт (`eet_tool.py`) и скилл для нейросетей (`SKILL.md`), чтобы переводить моды на TES V: Skyrim (LE / SE / AE) на русский (по канону официальной локализации). Работает с XML из ESP-ESM Translator (EET4). Нужен только Python 3.10+, ничего доустанавливать не надо.
 
-Репозиторий только для Skyrim. Для других игр серии есть отдельные репозитории.
+## Зачем это вообще
 
-## Что лежит в репозитории
+Если просто кинуть нейросети XML мода и сказать «переведи», она кучу токенов и времени сжигает зря:
+- каждый раз перечитывает базу перевода на мегабайты;
+- тащит весь глоссарий в каждом запросе;
+- переводит одинаковые книги и реплики по два раза;
+- ломает теги `<Alias=...>`, `<Global=...>`, `<mag>`/`<dur>` и ставит символы (`ё`, `—`, `…`), которых нет в базе локализации SE.
 
-- `eet_tool.py` - инструмент на стандартной библиотеке Python.
-- `SKILL.md` - правила перевода, проверки тегов и порядок работы агента.
-- `data/BDD_SkyrimSE_EN-RU.xml.gz` - база перевода Skyrim SE: 83 261 запись, 7,5 МБ.
-
-`data/bdd.sqlite` (около 66 МБ) и `data/tm.sqlite` не коммитятся: они собираются локально.
+`eet_tool.py` берет эту рутину на себя. Нейросеть занимается только самим переводом.
 
 ## Как работает
 
@@ -22,69 +22,71 @@
 6. **Проверка на ошибки.** Перед записью скрипт сам проверяет весь перевод: нет ли пропусков, не потерялись ли теги и плейсхолдеры, нет ли запрещённых символов шрифта, не пролезло ли «вы» вместо «ты» и не перепутан ли пол игрока.
 7. **Безопасная сборка обратно.** Если ошибок нет, скрипт автоматически подменяет английские картинки-буквицы в книгах (`Illuminated_Letters`) на подходящие русские буквицы (а для букв без текстуры убирает чужую латинскую картинку), подставляет все переводы по номерам во временный файл, перепроверяет целостность XML и только потом заменяет `.xml` (не трогая служебные поля, BOM и CRLF). Всем новым строчкам ставится статус `50` («На проверке», не зелёный `99`) — загружаешь `.xml` обратно в ESP-ESM Translator, пробегаешься глазами и собираешь готовый мод.
 
-## Теги и форматы
-
-Для Skyrim проверяются 1-в-1:
-
-- `<Alias=...>`, `<Alias.Pronoun=...>`, `<Alias.PronounCap=...>`, `<Alias.PronounObj=...>`, `<Alias.PronounPos=...>`, `<Alias.PronounPosObj=...>`;
-- `<Global=...>`, `<Token=...>`, `<mag>`, `<dur>`, `<area>`;
-- `[pagebreak]` и HTML-теги книг;
-- `%s`, `%d`, `%.0f` и другие подстановки.
-
-Если тег потерян или изменен, `audit` показывает `tag_err`, а `apply` не записывает файл.
-
-## Символы
-
-Проверено по `bdd.sqlite`:
-
-- есть и разрешены: `«`, `»`, `”`;
-- нет и по умолчанию запрещены: `ё`, `Ё`, `—`, `–`, `…`.
-
-Пиши обычным `cp1251`-текстом: `"`, `-`, `...`. Если ванильный термин из BDD уже содержит типографский символ, сохраняй его написание.
-
 ## Как пользоваться
 
+### 1. Скачать
+
 ```powershell
-cd D:\Projects\skyrim-mod-translator
-
-# найти канон
-python eet_tool.py lookup "Whiterun" "Alduin" "Dragonborn"
-
-# подготовить мод
-python eet_tool.py prepare "D:\Projects\ESP\MySkyrimMod.xml" --work "work\MySkyrimMod"
-
-# после перевода сущностей
-python eet_tool.py build-glossary --work "work\MySkyrimMod"
-python eet_tool.py slice-all --work "work\MySkyrimMod"
-
-# проверить и записать
-python eet_tool.py apply "D:\Projects\ESP\MySkyrimMod.xml" --work "work\MySkyrimMod"
+git clone https://github.com/VadimGlinskiy/skyrim-mod-translator.git D:\Projects\skyrim-mod-translator
 ```
 
-Скилл подключается копированием `SKILL.md` в `C:\Users\<имя>\.agents\skills\skyrim-mod-translate\SKILL.md`. Если репозиторий лежит не в `D:\Projects\skyrim-mod-translator`, поправь путь внутри скилла.
+База Skyrim SE (`data/BDD_SkyrimSE_EN-RU.xml.gz`, 83 261 запись, 7,5 МБ) уже лежит в репозитории и сама проиндексируется в `data/bdd.sqlite` при первом запуске. Если нужен Skyrim LE или другая база (`.xml`, `.xml.gz` или бинарный `.eet` из EET4), пересобери индекс:
 
-Готовый `.xml` заливается обратно в ESP-ESM Translator. Строки будут со статусом `50`, их можно проверить и собрать `.esp`.
+```powershell
+python D:\Projects\skyrim-mod-translator\eet_tool.py index-bdd --bdd "ПУТЬ_К_BDD.eet" --dump-xml "data\BDD_Skyrim_EN-RU.xml.gz"
+```
+
+### 2. Подключить скилл
+
+Скопируй [SKILL.md](SKILL.md) в папку скиллов твоего агента (OpenCode, Claude Code, Antigravity и т. п.):
+
+```text
+C:\Users\ТВОЕ_ИМЯ\.agents\skills\skyrim-mod-translate\SKILL.md
+```
+
+Если репа лежит не в `D:\Projects\skyrim-mod-translator`, поменяй путь внутри `SKILL.md`.
+
+### 3. Перевести мод
+
+Выгрузи `.esp` из ESP-ESM Translator в `.xml` и напиши агенту:
+
+```text
+Переведи мод для Skyrim по скиллу skyrim-mod-translate:
+Файл: D:\Projects\ESP\MyMod.xml
+Описание мода: [описание с Nexus или путь к README]
+```
+
+Потом залей готовый `.xml` обратно в ESP-ESM Translator. Переведенные строки будут висеть со статусом `50` («На проверке») — можно спокойно пробежаться глазами и собрать `.esp`.
 
 ## Команды вручную
 
 ```powershell
+# Найти термин в официальной базе Skyrim
 python eet_tool.py lookup "Whiterun" "Alduin" "Dragonborn"
+
+# Проверить XML, подставить ваниль, убрать дубли и порезать на куски
 python eet_tool.py prepare "D:\Projects\ESP\MyMod.xml" --work "work\MyMod"
+
+# Собрать общий глоссарий мода (после перевода out/ent_*.json)
 python eet_tool.py build-glossary --work "work\MyMod"
-python eet_tool.py slice-glossary --work "work\MyMod" --chunk dial_01
+
+# Сделать короткие глоссарии сразу для всех кусков (кроме ent_*)
 python eet_tool.py slice-all --work "work\MyMod"
+
+# Или под один кусок
+python eet_tool.py slice-glossary --work "work\MyMod" --chunk dial_01
+
+# Пополнить общую память переводов из готового мода (prepare подхватит ее сам)
 python eet_tool.py tm-import "D:\Projects\ESP\FinishedMod.xml"
-python eet_tool.py extract-pronouns --work "work\MyMod" --mode vy  # выгрузить старые диалоги с "вы" (или --mode ty) в chunks\pronouns.txt
+
+# Выгрузить из старого перевода только диалоги с "вы" (или "ты") в chunks\pronouns.txt для точечной правки
+python eet_tool.py extract-pronouns --work "work\MyMod" --mode vy
+
+# Проверить перевод (пропуски, символы базы SE, теги, STATUS=80, вы/род ГГ)
 python eet_tool.py audit "D:\Projects\ESP\MyMod.xml" --work "work\MyMod"
+
+# Записать перевод обратно в XML (STATUS=50, BOM и CRLF не ломаются)
 python eet_tool.py apply "D:\Projects\ESP\MyMod.xml" --work "work\MyMod"
-```
-
-## BDD
-
-`index-bdd` понимает `.xml`, `.xml.gz` и бинарный `.eet` (EET4). Репозиторий собран на Skyrim SE. Для LE можно пересобрать базу из `BDD_Skyrim_EN-RU.eet`:
-
-```powershell
-python eet_tool.py index-bdd --bdd "D:\Projects\ESP\BDD\BDD_Skyrim_EN-RU.eet" --dump-xml "data\BDD_Skyrim_EN-RU.xml.gz"
 ```
 
 ## Тест на реальном моде
@@ -106,6 +108,14 @@ A/B-тест в двух отдельных пустых сессиях на **`
 - **Экономия `prepare`:** `Auto-1C` — 34 записи, дубли — 5, `STATUS=80` — 19. Нарезка `*_glossary.md` дала `50 805` Б против `166 138` Б полного глоссария (**-69%**).
 - **Качество и безопасность:** в B пойманы и исправлены `13` реальных форм рода ГГ и `2` обращения «вы» -> «ты», все `0` критических ошибок `audit` (`BOM`, `CRLF`, `0` одиночных LF, `0` расхождений тегов/плейсхолдеров).
 - Перевод крупных модов (`> 1 000` записей) изолированными воркерами почти вдвое ускорил B относительно односессионного запуска (`51:08 -> 25:02`) и срезал `Cache read` с `21,21M` до `9,72M`.
+
+## Правила перевода в скилле
+
+- Ваниль только по официальной локализации из `bdd.sqlite` («Вайтран», «Довакин», «Алдуин», «Драконорожденный», «Братья Бури»).
+- Вместо `ё`, `Ё`, `—`, `–`, `…` пишем `е`, `Е`, `-`, `...` (по базе Skyrim SE; игра работает в UTF-8).
+- Теги `<Alias=...>`, `<Global=...>`, `<Token=...>`, `<mag>`, `<dur>`, `<area>`, `[pagebreak]`, HTML книг и `%s`/`%d`/`%.0f` сохраняются 1-в-1 — при расхождении `apply` не запишет файл.
+- В диалогах к игроку на «ты» («вы» только если людей несколько).
+- Про игрока не пишем в мужском или женском роде — держим нейтрально.
 
 ## Другие игры
 
