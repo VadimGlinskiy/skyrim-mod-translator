@@ -5,11 +5,11 @@ description: "Translate TES V: Skyrim (LE/SE/AE) mod XML files (ESP-ESM Translat
 
 # Skyrim Mod Translation (Official Canon + `eet_tool.py`)
 
-Use `D:\Projects\skyrim-mod-translator\eet_tool.py` for ALL mechanical steps: XML validation, BDD matching, deduplication, compact chunking, micro-glossary slicing, QA auditing and byte-preserving XML writing. Spend LLM tokens ONLY on literary translation.
+Use `$REPO\eet_tool.py` for ALL mechanical steps: XML validation, BDD matching, deduplication, compact chunking, micro-glossary slicing, QA auditing and byte-preserving XML writing. Spend LLM tokens ONLY on literary translation.
 
 ## 1. Non-Negotiable Style & Technical Rules
 
-1. **Official Skyrim Lore Canon:** verify names, holds, cities, factions, shouts, perks, books and items against `D:\Projects\skyrim-mod-translator\data\bdd.sqlite` via `eet_tool.py lookup <term>`. Real examples: `Whiterun -> Вайтран`, `Alduin -> Алдуин`, `Dragonborn -> Драконорожденный`. Batch queries in one call.
+1. **Official Skyrim Lore Canon:** verify names, holds, cities, factions, shouts, perks, books and items against `$REPO\data\bdd.sqlite` via `eet_tool.py lookup <term>`. Real examples: `Whiterun -> Вайтран`, `Alduin -> Алдуин`, `Dragonborn -> Драконорожденный`. Batch queries in one call.
 2. **Glyph Safety (`cp1251`):** the bundled Skyrim SE BDD really contains only `«`, `»`, `”`. `ё`, `Ё`, `—`, `–`, `…` do NOT occur in it and are forbidden by default. Zero spaces before `!` or `?`.
 3. **Addressing the Player:** always **«ты»** in `DIAL.FULL`, `INFO.NAM1` and `INFO.RNAM`; «вы» only for genuine plural. Engine messages may use impersonal phrasing.
 4. **Strictly Gender-Neutral Dragonborn:** the player can be any race or sex. Never write masculine or feminine past-tense verbs or short adjectives about the player in `INFO.NAM1`, `INFO.RNAM`, `DIAL.FULL` or quest text. Shared multi-sex NPC lines stay neutral too.
@@ -30,12 +30,12 @@ Check every translated line against its original. These tokens must survive exac
 ## 3. Standard Pipeline
 
 ```powershell
-$TOOL = "D:\Projects\skyrim-mod-translator\eet_tool.py"
+$TOOL = "$REPO\eet_tool.py"
 ```
 
 ### Step A - Prepare & Validate
 ```powershell
-python $TOOL prepare "<path_to_mod.xml>" --work "D:\Projects\skyrim-mod-translator\work\<ModName>"
+python $TOOL prepare "<path_to_mod.xml>" --work "$REPO\work\<ModName>"
 ```
 - `prepare` auto-matches the BDD and `data\tm.sqlite` (if present), deduplicates books and identical INFO lines, and emits compact chunks.
 - If XML is truncated or malformed, stop and ask the user to re-export from ESP-ESM Translator.
@@ -46,12 +46,12 @@ python $TOOL prepare "<path_to_mod.xml>" --work "D:\Projects\skyrim-mod-translat
 - Translate `chunks/ent_*.txt` -> `out/ent_*.json` as `{ "<idx>": "<Russian>" }`.
 - Then:
 ```powershell
-python $TOOL build-glossary --work "D:\Projects\skyrim-mod-translator\work\<ModName>"
+python $TOOL build-glossary --work "$REPO\work\<ModName>"
 ```
 
 ### Step C - Translate Scripts, Quests, Books and Dialogues
 ```powershell
-python $TOOL slice-all --work "D:\Projects\skyrim-mod-translator\work\<ModName>"
+python $TOOL slice-all --work "$REPO\work\<ModName>"
 ```
 - Translate `quests.txt` -> `out/quests.json` and write a short `PLOT_SUMMARY.md` for story context.
 - Translate `books_*.json` and `dial_*.txt`. Small/medium mods (`<= ~1,000` entries): translate chunks directly in one session. Large mods (`> ~1,000` entries): use isolated contexts/subagents (verify `out/<chunk>.json` exists on disk after each!) to keep `Cache read` down. Keep player gender neutral on the **first pass**.
@@ -61,7 +61,7 @@ python $TOOL slice-all --work "D:\Projects\skyrim-mod-translator\work\<ModName>"
 
 ### Step D - Audit & Write
 ```powershell
-python $TOOL apply "<path_to_mod.xml>" --work "D:\Projects\skyrim-mod-translator\work\<ModName>"
+python $TOOL apply "<path_to_mod.xml>" --work "$REPO\work\<ModName>"
 ```
 - `apply` audits, backs up, writes byte-preservingly (BOM, CRLF, untouched tags) and sets `<STATUS>50</STATUS>` («На проверке», NEVER `99`). It re-parses the written XML before replacing the file.
 - Fix every blocker: `missing`, `glyph_err`, `cp1251`, `space_err`, `tag_err`, `unreviewed_80`. `vy_err` and `ya_err` are heuristic warnings — do NOT spawn separate fix-workers for them; spot-fix only real issues in one pass.
