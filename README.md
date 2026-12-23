@@ -101,6 +101,15 @@ A/B-тест в двух отдельных пустых сессиях на **`
 - **Качество и безопасность:** в B пойманы и исправлены `13` реальных форм рода ГГ и `2` обращения «вы» -> «ты», все `0` критических ошибок `audit` (`BOM`, `CRLF`, `0` одиночных LF, `0` расхождений тегов/плейсхолдеров).
 - Перевод крупных модов (`> 1 000` записей) изолированными воркерами почти вдвое ускорил B относительно односессионного запуска (`51:08 -> 25:02`) и срезал `Cache read` с `21,21M` до `9,72M`.
 
+## Другие игры
+
+- [TES III: Morrowind](https://github.com/VadimGlinskiy/morrowind-mod-translator)
+- [TES IV: Oblivion](https://github.com/VadimGlinskiy/oblivion-mod-translator)
+- **TES V: Skyrim** (этот репозиторий)
+- [Fallout 3](https://github.com/VadimGlinskiy/follaut3-mod-translator)
+- [Fallout: New Vegas](https://github.com/VadimGlinskiy/vegas-mod-translator)
+- [Fallout 4](https://github.com/VadimGlinskiy/fallout4-mod-translator)
+
 ## Лицензия
 
 [Apache 2.0](LICENSE)
