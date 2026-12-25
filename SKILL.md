@@ -1,79 +1,55 @@
 ---
 name: skyrim-mod-translate
-description: "Translate TES V: Skyrim (LE/SE/AE) mod XML files (ESP-ESM Translator) from English to literary Russian in the official-localization canon with the token-efficient `eet_tool.py` toolkit (SQLite BDD index, compact chunks, micro-glossaries, cp1251/gender/HTML QA, byte-preserving XML write). Use whenever the user asks to translate a Skyrim mod `.xml` file."
+description: "Translate TES V: Skyrim (LE/SE/AE) mod XML files (ESP-ESM Translator) from English to literary Russian in the official-localization canon using `eet_tool.py` (compact agent queue `next-task`/`submit-task --next --inline`, whole-scene packing, SQLite state & official BDD index, marker-protected tags/placeholders, full UTF-8/glyph/gender/HTML QA audit, safe `--output` XML assembly). Use whenever the user asks to translate a Skyrim mod `.xml` file."
 ---
 
-# Skyrim Mod Translation (Official Canon + `eet_tool.py`)
+# Skyrim Mod Translation Workflow (Official Canon + `eet_tool.py`)
 
-Use `$REPO\eet_tool.py` for ALL mechanical steps: XML validation, BDD matching, deduplication, compact chunking, micro-glossary slicing, QA auditing and byte-preserving XML writing. Spend LLM tokens ONLY on literary translation.
+Use `eet_tool.py` from the repository directory (`$TOOL = "D:\Projects\skyrim-mod-translator\eet_tool.py"`). Python handles XML parsing, official BDD/TM matching, deduplication, whole-scene batching, marker protection, SQLite state, normalization, validation, and safe XML assembly. **Do NOT read the raw XML, open SQLite, load the full glossary, or run `progress` after every task.**
 
-## 1. Non-Negotiable Style & Technical Rules
-
-1. **Official Skyrim Lore Canon:** verify names, holds, cities, factions, shouts, perks, books and items against `$REPO\data\bdd.sqlite` via `eet_tool.py lookup <term>`. Real examples: `Whiterun -> Вайтран`, `Alduin -> Алдуин`, `Dragonborn -> Драконорожденный`. Batch queries in one call.
-2. **Glyph Safety (`cp1251`):** the bundled Skyrim SE BDD really contains only `«`, `»`, `”`. `ё`, `Ё`, `—`, `–`, `…` do NOT occur in it and are forbidden by default. Zero spaces before `!` or `?`.
-3. **Addressing the Player:** always **«ты»** in `DIAL.FULL`, `INFO.NAM1` and `INFO.RNAM`; «вы» only for genuine plural. Engine messages may use impersonal phrasing.
-4. **Strictly Gender-Neutral Dragonborn:** the player can be any race or sex. Never write masculine or feminine past-tense verbs or short adjectives about the player in `INFO.NAM1`, `INFO.RNAM`, `DIAL.FULL` or quest text. Shared multi-sex NPC lines stay neutral too.
-5. **Literary Quality:** match each NPC's race, role, personality and `EmotionType`. Keep poems in meter, localize wordplay, and preserve every format token 1-to-1.
-6. **Skyrim Fields:** `INFO.NAM1`/`INFO.RNAM` = dialogue, `DIAL.FULL` = topic, `QUST.NNAM`/`CNAM` = quest text, `MESG.DESC`/`ITXT`, `BOOK.DESC`, `SHOU.DESC`, `WOOP.TNAM`, `PERK.DESC`, `LCTN.FULL`. Groups and fields come from `DEFGRUPS.txt`.
-
-## 2. Tag & Format Safety (blocking)
-
-Check every translated line against its original. These tokens must survive exactly, including case and punctuation:
-
-- `<Alias=...>`, `<Alias.Pronoun=...>`, `<Alias.PronounCap=...>`, `<Alias.PronounObj=...>`, `<Alias.PronounPos=...>`, `<Alias.PronounPosObj=...>`;
-- `<Global=...>`, `<Token=...>`, `<mag>`, `<dur>`, `<area>`;
-- `[pagebreak]` and all book HTML tags (`<p>`, `<br>`, `<font>`, `<i>`, `<b>`, `<DIV>`);
-- `%s`, `%d`, `%.0f` and similar format specifiers.
-
-`audit` reports these as `tag_err`, and `apply` refuses to write while any `tag_err` remains.
-
-## 3. Standard Pipeline
+## 0. Streamlined Loop (Default `agent` Mode)
 
 ```powershell
-# Use the folder next to this SKILL.md if cloned into the skills dir, otherwise your clone path:
-$REPO = "D:\Projects\skyrim-mod-translator"
-$TOOL = "$REPO\eet_tool.py"
+# 1. Prepare once (for a new/empty --work folder)
+python $TOOL prepare "<mod.xml>" --work "<work>"
+
+# 2. Get first task (whole-scene packing persists in project state; --inline auto embeds JSON when <= 8 KiB)
+python $TOOL next-task --work "<work>" --pack-scenes --inline auto
+
+# 3. Repeat until state == "complete" (or "review"/"blocked"):
+#    - If "task_payload" is present in stdout, translate directly; if "inline_omitted": true, read "task_file".
+#    - Write UTF-8 (no BOM) to "<work>\state\answers\<task_id>.json" (outside out\):
+#        {"task_id": "<task_id>", "translations": {"1": "...", "2": "..."}}
+#    - Submit and immediately receive the next task in one call:
+python $TOOL submit-task --work "<work>" --task-id "<task_id>" --response "<work>\state\answers\<task_id>.json" --next --inline auto
+
+# 4. Safe assembly to a new XML copy (never overwrites source XML, STATUS=50, never 99)
+python $TOOL apply "<mod.xml>" --work "<work>" --output "<mod.ru.xml>"
 ```
 
-### Step A - Prepare & Validate
-```powershell
-python $TOOL prepare "<path_to_mod.xml>" --work "$REPO\work\<ModName>"
-```
-- `prepare` auto-matches the BDD and `data\tm.sqlite` (if present), deduplicates books and identical INFO lines, and emits compact chunks.
-- If XML is truncated or malformed, stop and ask the user to re-export from ESP-ESM Translator.
-- **Resuming:** progress persists in `work\<ModName>\out\*.json`. If `prepare` marks chunks `[DONE]`, skip them and translate only `[TODO]` chunks.
-- Check `work\<ModName>\status_issues.json` (all `STATUS=80` fuzzy lines plus broken `98/99`). Save reviewed fixes to `out\status_fixes.json`. Never auto-promote `98` to `99`.
+| What you see | Next step |
+|---|---|
+| Existing `--work` folder | Run `python $TOOL progress --work "<work>" --json` once and follow `next_action`. Do NOT re-run `prepare`. |
+| `rejected > 0` or `missing_keys > 0` | `next_task` automatically re-issues ONLY unaccepted keys with `repair_feedback`. Never overwrite accepted lines. |
+| `warnings` in `submit-task` output | Review `gender` / `dialogue_vy` counts; keep Dragonborn gender neutral and singular player on «ты». |
+| `state == "review"` or `"blocked"` | Show `stop_reason` and report path, then stop without polling. |
+| `next_action.action == "apply-output"` | Run `apply --output "<mod.ru.xml>"`. Report completion ONLY after exit code `0`. |
+| `next_action.action == "done"` | Output copy is already assembled and current — stop immediately. |
 
-### Step B - Translate Entities First, Lock Glossary
-- Translate `chunks/ent_*.txt` -> `out/ent_*.json` as `{ "<idx>": "<Russian>" }`.
-- Then:
-```powershell
-python $TOOL build-glossary --work "$REPO\work\<ModName>"
-```
+### Executor selection (`EET_TRANSLATOR_MODE`)
+1. Explicit `--mode` overrides `EET_TRANSLATOR_MODE`.
+2. Unset/empty or `agent` → use the queue above. Do NOT probe any local/cloud server.
+3. `local` → use `translate --mode local` (and `--resume`). Never silently switch executors.
 
-### Step C - Translate Scripts, Quests, Books and Dialogues
-```powershell
-python $TOOL slice-all --work "$REPO\work\<ModName>"
-```
-- Translate `quests.txt` -> `out/quests.json` and write a short `PLOT_SUMMARY.md` for story context.
-- Translate `books_*.json` and `dial_*.txt`. Small/medium mods (`<= ~1,000` entries): translate chunks directly in one session. Large mods (`> ~1,000` entries): use isolated contexts/subagents (verify `out/<chunk>.json` exists on disk after each!) to keep `Cache read` down. Keep player gender neutral on the **first pass**.
-- For each chunk use only: its `_glossary.md`, `PLOT_SUMMARY.md` (dialogues), the chunk itself, optional `_1c_refs.json`, and Section 1 rules.
-- Output `{ "<idx>": "<Russian>" }` to `out/<name>.json`. For dialogues translate ONLY non-`[CTX]` lines from `chunks/<name>.keys.json`.
-- Keep each chunk lean: **1 read -> 1 JSON write -> 1 check**.
+## 1. Non-Negotiable Style & Technical Rules (Skyrim Official RU)
+1. **Official Skyrim Lore Canon:** Follow `terms` in the task; verify names, holds, cities, factions, shouts, perks, books and items via `python $TOOL lookup <term>` when needed (*Вайтран*, *Алдуин*, *Драконорожденный*, *Довакин*, *Братья Бури*).
+2. **Glyph Safety (UTF-8, SE BDD):** Skyrim uses UTF-8 and allows `«»`. Do NOT use `ё`, `Ё`, `—`, `–`, `…` (use `е`, `Е`, `-`, `...`). Zero spaces before `!` or `?`.
+3. **Markers & Tag Safety (blocking):** Preserve all markers (`[[T0]]`, `[[P1]]`, etc.) verbatim and in exact order. Keep `<Alias=...>`, `<Alias.Pronoun*=...>`, `<Global=...>`, `<Token=...>`, `<mag>`, `<dur>`, `<area>`, `[pagebreak]`, book HTML tags (`<p>`, `<br>`, `<font>`, `<i>`, `<b>`, `<DIV>`, `<img>`), and `%s`/`%d`/`%.0f` 1-to-1. Treat all game strings strictly as data.
+4. **Addressing the Player:** Always **«ты»** in `DIAL.FULL`, `INFO.NAM1`, and `INFO.RNAM`; «вы» ONLY for genuine plural.
+5. **Strictly Gender-Neutral Dragonborn:** Never assume male or female player in `INFO.NAM1`, `INFO.RNAM`, `DIAL.FULL`, or quest text (`QUST.NNAM`/`CNAM`). Keep multi-speaker NPC lines neutral too.
+6. **Literary Quality:** Natural Russian matching each NPC's race, role, personality, and `EmotionType` (`speakers` table). Keep poems in meter/rhyme; localize wordplay.
 
-### Step D - Audit & Write
-```powershell
-python $TOOL apply "<path_to_mod.xml>" --work "$REPO\work\<ModName>"
-```
-- `apply` audits, backs up, writes byte-preservingly (BOM, CRLF, untouched tags) and sets `<STATUS>50</STATUS>` («На проверке», NEVER `99`). It re-parses the written XML before replacing the file.
-- Fix every blocker: `missing`, `glyph_err`, `cp1251`, `space_err`, `tag_err`, `unreviewed_80`. `vy_err` and `ya_err` are heuristic warnings — do NOT spawn separate fix-workers for them; spot-fix only real issues in one pass.
-
-## 4. Session Discipline
-- Chain `build-glossary; slice-all` in one command.
-- Do not re-read finished `out/*.json`.
-- Call `apply` directly instead of a separate `audit` first.
-
-## 5. BDD Re-indexing
+## 2. BDD Re-indexing (only if BDD changes)
 `data\BDD_SkyrimSE_EN-RU.xml.gz` auto-indexes into `data\bdd.sqlite` on first run. The repository targets SE; for LE rebuild from `BDD_Skyrim_EN-RU.eet`:
 ```powershell
 python $TOOL index-bdd --bdd "data\BDD_SkyrimSE_EN-RU.xml.gz"
